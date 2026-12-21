@@ -1,0 +1,12 @@
+# Seed songs: one "Artist - Song" per line. These become the first pins on the map.
+Frank Ocean - Thinkin Bout You
+Slow Pulp - Falling Apart
+Nujabes - Sky is Tumbling
+Paramore - Conspiracy
+ATLUS Sound Team - Alright
+Ninajirachi - Fuck my Computer
+# "my dead girlfriend" is listed under its Japanese name in MusicBrainz
+死んだ僕の彼女 - hades in the dead of winter
+Title Fight - Trace Me Onto You
+Kanye West - Everything I Am
+N.E.R.D. - Bobby James
