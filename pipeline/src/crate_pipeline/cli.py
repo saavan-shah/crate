@@ -2,6 +2,7 @@
 
     uv run crate identify          # Step 1 only: check how each seed song is matched
     uv run crate crawl             # Steps 1-3: identify, explore, save the graph to data/
+    uv run crate genres            # Step 4: add Discogs styles to the saved graph
 """
 
 from __future__ import annotations
@@ -13,10 +14,12 @@ from pathlib import Path
 
 from . import config
 from .crawl import DEFAULT_FANOUT, crawl
+from .discogs import DiscogsClient
+from .genres import GenreIndex, add_styles, labels
 from .identify import Resolution, parse_seed, resolve
 from .listenbrainz import ListenBrainzClient
-from .models import Song
-from .store import save_graph
+from .models import Graph, Song
+from .store import load_graph, save_graph
 
 
 def main() -> None:
@@ -31,10 +34,16 @@ def main() -> None:
     p_crawl.add_argument("--fanout", default=",".join(map(str, DEFAULT_FANOUT)), help="e.g. 15,8,4")
     p_crawl.add_argument("--workers", type=int, default=4)
 
-    args = parser.parse_args()
-    client = ListenBrainzClient()
-    started = time.monotonic()
+    sub.add_parser("genres", help="add Discogs styles to every song in the saved graph")
 
+    args = parser.parse_args()
+    started = time.monotonic()
+    if args.command == "genres":
+        run_genres()
+        print(f"Done in {time.monotonic() - started:.0f}s.")
+        return
+
+    client = ListenBrainzClient()
     seeds = identify_seeds(client, args.seeds)
     if args.command == "crawl":
         fanout = tuple(int(n) for n in args.fanout.split(","))
@@ -81,3 +90,44 @@ def print_summary(graph) -> None:
     print("  links by source: " + ", ".join(f"{k}: {v:,}" for k, v in by_source.most_common()))
     print(f"  songs without genres: {no_genre:,}")
     print("  top genres:      " + ", ".join(f"{g} ({n})" for g, n in genres.most_common(12)))
+
+
+def run_genres() -> None:
+    graph = load_graph(config.DATA_DIR)
+    client = DiscogsClient()
+    print(f"Adding Discogs styles to {len(graph.songs):,} songs...")
+    levels = add_styles(client, graph)
+    save_graph(graph, config.DATA_DIR)
+
+    n = len(graph.songs)
+    unlabeled = sum(1 for s in graph.songs.values() if not labels(s))
+    print(f"\nStyles found for {n - levels['none']:,} of {n:,} songs:")
+    print(f"  from the song's own album:      {levels['album']:,}")
+    print(f"  from the artist's other albums: {levels['artist']:,}")
+    print(f"  not found on Discogs:           {levels['none']:,}")
+    print(f"Songs with no labels at all (no genre and no style): {unlabeled:,}")
+    styles = Counter(x for s in graph.songs.values() for x in s.styles)
+    print("Top styles: " + ", ".join(f"{x} ({c})" for x, c in styles.most_common(12)))
+    print_seed_labels(graph)
+    s = client.stats
+    print(f"\n{s['requests']} Discogs requests, {s['cache_hits']} answered from cache.")
+
+
+def print_seed_labels(graph: Graph) -> None:
+    """For each seed: its most specific labels, plus its most and least genre-alike direct neighbor."""
+    index = GenreIndex(graph.songs.values())
+    neighbors: dict[str, set[str]] = {}
+    for link in graph.links:
+        neighbors.setdefault(link.src, set()).add(link.dst)
+    print("\nYour seeds, described by their rarest labels:")
+    for mbid in graph.seeds:
+        seed = graph.songs[mbid]
+        print(f"  {seed.artist} - {seed.title}: {', '.join(index.most_specific(seed)) or '(no labels)'}")
+        near = sorted(
+            (graph.songs[m] for m in neighbors.get(mbid, ())),
+            key=lambda s: index.similarity(seed, s),
+            reverse=True,
+        )
+        if len(near) >= 2:
+            for tag, s in (("most alike ", near[0]), ("least alike", near[-1])):
+                print(f"      {tag} {index.similarity(seed, s):.2f}  {s.artist} - {s.title}")

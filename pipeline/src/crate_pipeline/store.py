@@ -23,6 +23,7 @@ def save_graph(graph: Graph, directory: Path) -> tuple[Path, Path]:
                 **asdict(s),
                 "artist_mbids": list(s.artist_mbids),
                 "genres": list(s.genres),
+                "styles": list(s.styles),
                 "hop": graph.hops[s.mbid],
                 "is_seed": s.mbid in seeds,
             }
@@ -51,6 +52,7 @@ def load_graph(directory: Path) -> Graph:
             release=row.release,
             listens=None if pd.isna(row.listens) else int(row.listens),
             genres=tuple(row.genres),
+            styles=tuple(getattr(row, "styles", ())),  # files saved before Step 4 have no styles
         )
         graph.hops[row.mbid] = int(row.hop)
         if row.is_seed:

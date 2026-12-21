@@ -21,7 +21,15 @@ USER_AGENT = "Crate/0.1 (music discovery side project)"
 
 
 def listenbrainz_token() -> str:
-    token = os.environ.get("LISTENBRAINZ_TOKEN", "").strip()
-    if not token:
-        raise RuntimeError("LISTENBRAINZ_TOKEN is missing. Add it to crate/.env (see .env.example).")
-    return token
+    return _secret("LISTENBRAINZ_TOKEN")
+
+
+def discogs_token() -> str:
+    return _secret("DISCOGS_TOKEN")
+
+
+def _secret(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} is missing. Add it to crate/.env (see .env.example).")
+    return value
