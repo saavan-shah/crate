@@ -5,15 +5,24 @@ Finds your seed songs, explores the music similarity graph around them, and draw
 ## Quick start
 ```bash
 cd pipeline
-uv sync                  # install exact dependency versions from uv.lock
-uv run crate identify    # Step 1: match each line in seeds.txt to an exact recording ID
-uv run crate crawl       # Steps 1–3: explore outward and save data/songs.parquet + data/links.parquet
-uv run crate genres      # Step 4: add Discogs styles to every song (run after crawl)
-uv run crate rings "Frank Ocean - Thinkin Bout You"   # Steps 5–8: three rings around any song
-uv run crate rings       # ...around every seed
-uv run pytest            # offline unit tests
+uv sync                                    # install exact dependency versions from uv.lock
+uv run crate rings                         # rings around every song in seeds.txt
+uv run crate rings "Frank Ocean - Thinkin Bout You"   # rings around one song (any song in the map)
+uv run crate rings --seeds seeds2.txt      # another seed list: its map is built the first time
+uv run pytest                              # offline unit tests
 ```
 API keys go in `crate/.env` (see `../.env.example`).
+
+**Seed lists and maps.** Each seed list gets its own map in `data/graphs/<list name>/`. `crate rings` builds it automatically the first time, and rebuilds it if you add or remove songs; comment changes don't count. The first build of a new list takes about 10–30 minutes. All maps share one API cache, so songs already fetched for another list come back instantly.
+
+**Run dumps.** Every `crate rings` run is also saved to `dumps/` (gitignored), named by time, seed list and pin, e.g. `2026-12-22_15-30-12_seeds2_redbone.txt`. The file starts with the exact command and knobs, so any result can be reproduced. Add `--no-dump` to skip saving.
+
+**Individual steps**, if you want to run them one at a time (all take `--seeds`):
+```bash
+uv run crate identify    # Step 1: match each line of the seed list to an exact recording ID
+uv run crate crawl       # Steps 1–3: explore outward and save the map
+uv run crate genres      # Step 4: add Discogs styles to every song in the map
+```
 
 ## How it works
 

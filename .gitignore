@@ -14,8 +14,9 @@ __pycache__/
 .venv/
 .ipynb_checkpoints/
 
-# Data (large, regenerable)
+# Data (large, regenerable) and personal run output
 pipeline/data/
+pipeline/dumps/
 
 # Go
 api/bin/
