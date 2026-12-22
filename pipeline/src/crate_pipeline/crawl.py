@@ -28,6 +28,7 @@ class CrawlClient(Protocol):
     def similar_artists(self, artist_mbid: str) -> list[dict]: ...
     def top_recordings(self, artist_mbid: str) -> list[dict]: ...
     def recording_metadata(self, mbids: list[str]) -> dict[str, dict]: ...
+    def popularity(self, mbids: list[str]) -> dict[str, int]: ...
 
 
 def crawl(
@@ -62,8 +63,12 @@ def crawl(
         )
         frontier = next_frontier
 
-    progress("fetching genres for every song...")
+    progress("fetching genres and listener counts for every song...")
     _fill_metadata(client, graph, list(graph.songs))
+    listeners = client.popularity(list(graph.songs))
+    for mbid, count in listeners.items():
+        if mbid in graph.songs:
+            graph.songs[mbid] = replace(graph.songs[mbid], listeners=count)
     return graph
 
 

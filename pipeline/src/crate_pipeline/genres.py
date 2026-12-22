@@ -137,8 +137,12 @@ def labels(song: Song) -> frozenset[str]:
     return frozenset(_canonical(x) for x in (*song.genres, *song.styles))
 
 
+SPELLINGS = {"hiphop": "hip hop", "avantgarde": "avant garde", "rnb": "r&b", "synthpop": "synth pop"}
+
+
 def _canonical(label: str) -> str:
-    return " ".join(label.casefold().replace("-", " ").split())
+    words = label.casefold().replace("-", " ").split()
+    return " ".join(SPELLINGS.get(w, w) for w in words)
 
 
 class GenreIndex:
@@ -164,6 +168,15 @@ class GenreIndex:
             return 0.0
         return sum(self.weight.get(x, 0.0) for x in la & lb) / union
 
-    def most_specific(self, song: Song, n: int = 3) -> list[str]:
-        """The song's n rarest labels: the most informative way to describe it in a few words."""
-        return sorted(labels(song), key=lambda x: (-self.weight.get(x, 0.0), x))[:n]
+    def describe(self, song: Song, n: int = 3) -> list[str]:
+        """The n labels that best describe a song: prominent for this song AND informative.
+
+        Prominent: listed early by its sources (MusicBrainz orders genres by votes, Discogs styles
+        by importance), and more so if both sources list it. Informative: high IDF weight. Rarity
+        alone isn't enough: "europop" is rare, but it's a stray tag on an Usher song.
+        """
+        prominence: Counter[str] = Counter()
+        for source in (song.genres, song.styles):
+            for position, label in enumerate(source):
+                prominence[_canonical(label)] += 1 / (1 + position)
+        return sorted(prominence, key=lambda x: (-prominence[x] * self.weight.get(x, 0.0), x))[:n]

@@ -118,7 +118,7 @@ def test_sharing_a_rare_label_counts_more_than_sharing_a_common_one():
     assert index.weight["rock"] == 0.0  # log(4/4): tells us nothing
     assert math.isclose(index.similarity(a, b), 1.0)
     assert index.similarity(a, c) == 0.0  # only "rock" in common, which carries no weight
-    assert index.most_specific(c, n=1) == ["emo"]
+    assert index.describe(c, n=1) == ["emo"]
 
 
 def test_similarity_is_zero_without_labels():

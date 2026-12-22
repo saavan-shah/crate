@@ -13,6 +13,7 @@ class Song:
     artist_mbids: tuple[str, ...] = ()
     release: str = ""
     listens: int | None = None
+    listeners: int | None = None  # how many different people have played it: how well-known it is
     genres: tuple[str, ...] = ()  # MusicBrainz genres: broad, community-voted ("indie rock")
     styles: tuple[str, ...] = ()  # Discogs styles of the album: finer ("Neo Soul", "Shoegaze")
 

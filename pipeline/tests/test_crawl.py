@@ -35,6 +35,9 @@ class FakeClient:
     def recording_metadata(self, mbids):
         return {m: self.META[m] for m in mbids if m in self.META}
 
+    def popularity(self, mbids):
+        return {m: 10 for m in mbids}
+
 
 def song(mbid, **kw):
     return Song(mbid=mbid, title=mbid.upper(), artist=mbid.upper(), **kw)
@@ -67,6 +70,7 @@ def test_crawl_records_fewest_hops_and_uses_metadata_for_the_fallback():
     assert graph.hops["a"] == 0 and graph.hops["b"] == 1
     assert graph.hops["x1"] == 2  # reached through b's artist fallback
     assert graph.songs["b"].genres == ("shoegaze",)
+    assert graph.songs["b"].listeners == 10
 
 
 def test_genres_prefer_song_level_tags_and_skip_unofficial_ones():

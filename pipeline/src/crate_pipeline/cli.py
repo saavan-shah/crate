@@ -3,6 +3,8 @@
     uv run crate identify          # Step 1 only: check how each seed song is matched
     uv run crate crawl             # Steps 1-3: identify, explore, save the graph to data/
     uv run crate genres            # Step 4: add Discogs styles to the saved graph
+    uv run crate rings "Artist - Song"   # Steps 5-8: three rings of suggestions around a pin
+    uv run crate rings             # ...around every seed
 """
 
 from __future__ import annotations
@@ -13,6 +15,8 @@ from collections import Counter
 from pathlib import Path
 
 from . import config
+from .atlas import Atlas, Ring
+from .choose import Knobs
 from .crawl import DEFAULT_FANOUT, crawl
 from .discogs import DiscogsClient
 from .genres import GenreIndex, add_styles, labels
@@ -36,8 +40,21 @@ def main() -> None:
 
     sub.add_parser("genres", help="add Discogs styles to every song in the saved graph")
 
+    defaults = Knobs()
+    p_rings = sub.add_parser("rings", help="three rings of suggestions around a song")
+    p_rings.add_argument("pin", nargs="?", help='"Artist - Song" or just a song title; leave out for every seed')
+    p_rings.add_argument("--per-ring", type=int, default=defaults.per_ring)
+    p_rings.add_argument("--variety", type=float, default=defaults.variety,
+                         help="0 = top scores only, higher = picks differ more from each other")
+    p_rings.add_argument("--popularity-penalty", type=float, default=defaults.popularity_penalty,
+                         help="0 = off, higher = songs linked from everywhere pushed down harder")
+
     args = parser.parse_args()
     started = time.monotonic()
+    if args.command == "rings":
+        knobs = Knobs(args.per_ring, args.variety, args.popularity_penalty)
+        run_rings(args.pin, knobs)
+        return
     if args.command == "genres":
         run_genres()
         print(f"Done in {time.monotonic() - started:.0f}s.")
@@ -119,10 +136,10 @@ def print_seed_labels(graph: Graph) -> None:
     neighbors: dict[str, set[str]] = {}
     for link in graph.links:
         neighbors.setdefault(link.src, set()).add(link.dst)
-    print("\nYour seeds, described by their rarest labels:")
+    print("\nYour seeds, described by their top labels:")
     for mbid in graph.seeds:
         seed = graph.songs[mbid]
-        print(f"  {seed.artist} - {seed.title}: {', '.join(index.most_specific(seed)) or '(no labels)'}")
+        print(f"  {seed.artist} - {seed.title}: {', '.join(index.describe(seed)) or '(no labels)'}")
         near = sorted(
             (graph.songs[m] for m in neighbors.get(mbid, ())),
             key=lambda s: index.similarity(seed, s),
@@ -131,3 +148,37 @@ def print_seed_labels(graph: Graph) -> None:
         if len(near) >= 2:
             for tag, s in (("most alike ", near[0]), ("least alike", near[-1])):
                 print(f"      {tag} {index.similarity(seed, s):.2f}  {s.artist} - {s.title}")
+
+
+def run_rings(query: str | None, knobs: Knobs) -> None:
+    atlas = Atlas(load_graph(config.DATA_DIR), knobs)
+    if query is None:
+        pins = [atlas.graph.songs[m] for m in atlas.graph.seeds]
+    else:
+        matches = atlas.find(query)
+        if not matches:
+            print(f'No song matching "{query}" in the saved graph. Try "Artist - Song", or a title.')
+            return
+        pins = matches[:1]
+        if len(matches) > 1:
+            others = ", ".join(f"{s.artist} - {s.title}" for s in matches[1:4])
+            print(f"(Also matched: {others})")
+    for pin in pins:
+        print_rings(atlas, pin, atlas.rings(pin.mbid))
+
+
+def print_rings(atlas: Atlas, pin: Song, rings: list[Ring]) -> None:
+    print(f"\n◉ {pin.artist} - {pin.title}")
+    if described := atlas.describe(pin):
+        print(f"  {', '.join(described)}")
+    for ring in rings:
+        low, high = ring.hops
+        steps = f"{low} step" if low == high == 1 else (f"{low} steps" if low == high else f"{low}-{high} steps")
+        print(f"\n  {ring.name.upper()}  ·  {steps} away  ·  {ring.candidates:,} to choose from")
+        if not ring.suggestions:
+            why = "every artist here was already suggested above" if ring.candidates else "the graph is thin here"
+            print(f"     (nothing new: {why})")
+        for i, s in enumerate(ring.suggestions, start=1):
+            genre = f"  [{', '.join(s.labels)}]" if s.labels else ""
+            print(f"   {i}. {s.song.artist} - {s.song.title}{genre}")
+            print(f"      {s.reason}")

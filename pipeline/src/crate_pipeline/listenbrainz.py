@@ -25,6 +25,7 @@ SIMILAR_ARTISTS_ALGO = (
 )
 
 METADATA_BATCH = 25  # the metadata endpoint accepts many IDs per request
+POPULARITY_BATCH = 100
 
 
 class ListenBrainzClient(CachedClient):
@@ -72,6 +73,17 @@ class ListenBrainzClient(CachedClient):
             batch = ids[i : i + METADATA_BATCH]
             params = {"recording_mbids": ",".join(batch), "inc": "artist tag release"}
             out.update(self._get(f"{API}/metadata/recording/", params, headers=self._auth) or {})
+        return out
+
+    def popularity(self, mbids: list[str]) -> dict[str, int]:
+        """How many different people have played each song: a measure of how well-known it is."""
+        out: dict[str, int] = {}
+        ids = sorted(set(mbids))
+        for i in range(0, len(ids), POPULARITY_BATCH):
+            body = {"recording_mbids": ids[i : i + POPULARITY_BATCH]}
+            for row in self._post(f"{API}/popularity/recording", body, headers=self._auth) or []:
+                if row.get("total_user_count") is not None:
+                    out[row["recording_mbid"]] = row["total_user_count"]
         return out
 
     # ---- ListenBrainz's rate-limit headers --------------------------------------------------

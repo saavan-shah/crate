@@ -30,7 +30,8 @@ def save_graph(graph: Graph, directory: Path) -> tuple[Path, Path]:
             for s in graph.songs.values()
         ]
     )
-    songs["listens"] = songs["listens"].astype("Int64")  # whole numbers, but allowed to be missing
+    for column in ("listens", "listeners"):
+        songs[column] = songs[column].astype("Int64")  # whole numbers, but allowed to be missing
     links = pd.DataFrame([asdict(link) for link in graph.links], columns=list(Link.__dataclass_fields__))
 
     songs_path, links_path = directory / "songs.parquet", directory / "links.parquet"
@@ -50,7 +51,8 @@ def load_graph(directory: Path) -> Graph:
             artist=row.artist,
             artist_mbids=tuple(row.artist_mbids),
             release=row.release,
-            listens=None if pd.isna(row.listens) else int(row.listens),
+            listens=_int_or_none(row.listens),
+            listeners=_int_or_none(getattr(row, "listeners", None)),
             genres=tuple(row.genres),
             styles=tuple(getattr(row, "styles", ())),  # files saved before Step 4 have no styles
         )
@@ -59,3 +61,7 @@ def load_graph(directory: Path) -> Graph:
             graph.seeds.append(row.mbid)
     graph.links = [Link(**rec) for rec in links.to_dict("records")]
     return graph
+
+
+def _int_or_none(value) -> int | None:
+    return None if value is None or pd.isna(value) else int(value)

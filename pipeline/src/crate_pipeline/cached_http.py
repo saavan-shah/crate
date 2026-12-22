@@ -57,8 +57,22 @@ class CachedClient:
         self.stats = {"cache_hits": 0, "requests": 0}
 
     def _get(self, url: str, params: dict | None = None, headers: dict[str, str] | None = None) -> Any:
-        # The cache key uses only the URL and params, never headers, so secrets stay out of it.
-        path = self._cache_dir / f"{self._cache_key(url, params)}.json"
+        return self._request("GET", url, params=params, headers=headers)
+
+    def _post(self, url: str, body: Any, headers: dict[str, str] | None = None) -> Any:
+        """For read-only questions too big for a URL (like 100 song IDs at once)."""
+        return self._request("POST", url, body=body, headers=headers)
+
+    def _request(
+        self,
+        method: str,
+        url: str,
+        params: dict | None = None,
+        body: Any = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
+        # The cache key uses only the question (URL, params, body), never headers, so secrets stay out.
+        path = self._cache_dir / f"{self._cache_key(url, params, body)}.json"
         if path.exists():
             self._count("cache_hits")
             return json.loads(path.read_text())
@@ -67,7 +81,7 @@ class CachedClient:
             self._limiter.wait()
             self._count("requests")
             try:
-                resp = self._http.get(url, params=params, headers=headers)
+                resp = self._http.request(method, url, params=params, json=body, headers=headers)
             except httpx.TransportError:  # timeout, dropped connection, ...
                 self._backoff(attempt)
                 continue
@@ -96,8 +110,10 @@ class CachedClient:
     # ---- helpers --------------------------------------------------------------------------
 
     @staticmethod
-    def _cache_key(url: str, params: dict | None) -> str:
+    def _cache_key(url: str, params: dict | None, body: Any = None) -> str:
         raw = url + json.dumps(params or {}, sort_keys=True)
+        if body is not None:
+            raw += json.dumps(body, sort_keys=True)
         return hashlib.sha1(raw.encode()).hexdigest()
 
     @staticmethod
